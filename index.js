@@ -216,32 +216,24 @@ function dedupeNonExistent(nonExistent) {
  */
 function getLocalConfigDirectory(localConfig) {
   const { filename, directory } = localConfig;
+  const segments = path.dirname(filename).split(path.sep);
+  const nodeModulesIndex = segments.lastIndexOf('node_modules');
 
-  if (!filename.includes('node_modules')) {
+  if (nodeModulesIndex === -1) {
     return directory;
   }
 
-  const dir = path.dirname(filename);
-  const parts = dir.split('node_modules');
-
-  if (parts.length < 2) {
+  const packageSegment = segments[nodeModulesIndex + 1];
+  if (!packageSegment) {
     return directory;
   }
 
-  const afterNodeModules = parts.pop();
-  if (!afterNodeModules) {
+  const packageEnd = packageSegment.startsWith('@') ? nodeModulesIndex + 3 : nodeModulesIndex + 2;
+  if (packageEnd > segments.length) {
     return directory;
   }
 
-  const segments = afterNodeModules.split(path.sep).filter(Boolean);
-  if (segments.length === 0) {
-    return directory;
-  }
-
-  const packageName = segments[0].startsWith('@') ? `${segments[0]}${path.sep}${segments[1]}` : segments[0];
-  const projectPath = path.normalize(`${parts.join('node_modules')}node_modules${path.sep}${packageName}`);
-
-  return projectPath;
+  return path.normalize(segments.slice(0, packageEnd).join(path.sep));
 }
 
 export default dependencyTree;
