@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { createRequire } from 'node:module';
@@ -379,6 +381,47 @@ describe('dependencyTree', () => {
       expect(() => {
         dependencyTree.toList({ filename, directory });
       }).not.toThrow();
+    });
+
+    it('resolves sub-dependencies when a parent directory name contains "node_modules" as a substring', () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'my_node_modules_proj-'));
+      try {
+        const entryPath = path.join(directory, 'entry.js');
+        const depPath = path.join(directory, 'dep.js');
+        const leafPath = path.join(directory, 'leaf.js');
+
+        fs.writeFileSync(entryPath, 'define(["dep"], function() {});\n');
+        fs.writeFileSync(depPath, 'define(["leaf"], function() {});\n');
+        fs.writeFileSync(leafPath, 'define([], function() {});\n');
+
+        const list = dependencyTree.toList({ filename: entryPath, directory });
+
+        expect(list).toStrictEqual([leafPath, depPath, entryPath]);
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    });
+
+    it('falls back to entry directory when a file sits directly inside a node_modules/@scope folder', () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'scoped-direct-nm-'));
+      try {
+        const scopeDir = path.join(directory, 'node_modules', '@scope');
+        fs.mkdirSync(scopeDir, { recursive: true });
+
+        const entryPath = path.join(directory, 'entry.js');
+        const scopedFilePath = path.join(scopeDir, 'dep.js');
+        const leafPath = path.join(directory, 'leaf.js');
+
+        fs.writeFileSync(entryPath, 'define(["./node_modules/@scope/dep"], function() {});\n');
+        fs.writeFileSync(scopedFilePath, 'define(["leaf"], function() {});\n');
+        fs.writeFileSync(leafPath, 'define([], function() {});\n');
+
+        const list = dependencyTree.toList({ filename: entryPath, directory });
+
+        expect(list).toStrictEqual([leafPath, scopedFilePath, entryPath]);
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
     });
   });
 });
